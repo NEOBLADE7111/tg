@@ -1,0 +1,3 @@
+pyTelegramBotAPI
+speedtest-cli
+psutil

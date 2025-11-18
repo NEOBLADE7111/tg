@@ -1,13 +1,12 @@
+# database.py
 import sqlite3
 import time
-from datetime import datetime
 
-DB_NAME = "hosting_data.db"
+DB_NAME = "hosting_bot.db"
 
-def init_db():
+def create_tables():
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    
     # Users Table
     c.execute('''CREATE TABLE IF NOT EXISTS users (
                  user_id INTEGER PRIMARY KEY,
@@ -15,42 +14,36 @@ def init_db():
                  referrer_id INTEGER,
                  joined_date TEXT
                  )''')
-    
-    # Active Bots Table
+    # Running Bots Table
     c.execute('''CREATE TABLE IF NOT EXISTS bots (
-                 pid INTEGER PRIMARY KEY,
+                 bot_id INTEGER PRIMARY KEY AUTOINCREMENT,
                  user_id INTEGER,
-                 filename TEXT,
+                 file_name TEXT,
+                 pid INTEGER,
                  start_time TEXT,
-                 vps_node TEXT
+                 vps_name TEXT DEFAULT 'Main Node'
                  )''')
-    
-    # VPS Nodes Table (Admin Panel)
+    # VPS Table (Admin Panel)
     c.execute('''CREATE TABLE IF NOT EXISTS vps (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  name TEXT,
                  ip TEXT,
-                 user TEXT,
-                 password TEXT
+                 status TEXT DEFAULT 'Active'
                  )''')
-    
     conn.commit()
     conn.close()
 
-# --- User Functions ---
 def add_user(user_id, referrer_id=None, bonus=0):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     c.execute("SELECT * FROM users WHERE user_id=?", (user_id,))
     if c.fetchone() is None:
-        join_date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         c.execute("INSERT INTO users (user_id, credits, referrer_id, joined_date) VALUES (?, ?, ?, ?)", 
-                  (user_id, bonus, referrer_id, join_date))
+                  (user_id, bonus, referrer_id, time.ctime()))
         conn.commit()
-        conn.close()
-        return True
+        return True # New user
     conn.close()
-    return False
+    return False # Existing user
 
 def get_user(user_id):
     conn = sqlite3.connect(DB_NAME)
@@ -60,24 +53,29 @@ def get_user(user_id):
     conn.close()
     return res
 
-def update_credits(user_id, amount):
+def add_credits(user_id, amount):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     c.execute("UPDATE users SET credits = credits + ? WHERE user_id=?", (amount, user_id))
     conn.commit()
     conn.close()
 
-# --- Bot Process Functions ---
-def add_bot_process(pid, user_id, filename, vps="Main Node"):
+def deduct_credits(user_id, amount):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    start_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    c.execute("INSERT INTO bots (pid, user_id, filename, start_time, vps_node) VALUES (?, ?, ?, ?, ?)",
-              (pid, user_id, filename, start_time, vps))
+    c.execute("UPDATE users SET credits = credits - ? WHERE user_id=?", (amount, user_id))
     conn.commit()
     conn.close()
 
-def remove_bot_process(pid):
+def log_bot(user_id, file_name, pid):
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("INSERT INTO bots (user_id, file_name, pid, start_time) VALUES (?, ?, ?, ?)",
+              (user_id, file_name, pid, time.ctime()))
+    conn.commit()
+    conn.close()
+
+def remove_bot(pid):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     c.execute("DELETE FROM bots WHERE pid=?", (pid,))
@@ -92,36 +90,15 @@ def get_user_bots(user_id):
     conn.close()
     return res
 
-def get_all_active_bots():
-    conn = sqlite3.connect(DB_NAME)
-    c = conn.cursor()
-    c.execute("SELECT COUNT(*) FROM bots")
-    res = c.fetchone()[0]
-    conn.close()
-    return res
-
-def get_all_users_count():
+def get_stats():
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     c.execute("SELECT COUNT(*) FROM users")
-    res = c.fetchone()[0]
+    users = c.fetchone()[0]
+    c.execute("SELECT COUNT(*) FROM bots")
+    active = c.fetchone()[0]
     conn.close()
-    return res
+    return users, active
 
-# --- VPS Functions ---
-def add_vps(name, ip, user, password):
-    conn = sqlite3.connect(DB_NAME)
-    c = conn.cursor()
-    c.execute("INSERT INTO vps (name, ip, user, password) VALUES (?, ?, ?, ?)", (name, ip, user, password))
-    conn.commit()
-    conn.close()
-
-def get_all_vps():
-    conn = sqlite3.connect(DB_NAME)
-    c = conn.cursor()
-    c.execute("SELECT * FROM vps")
-    res = c.fetchall()
-    conn.close()
-    return res
-
-init_db()
+# Create tables on load
+create_tables()
